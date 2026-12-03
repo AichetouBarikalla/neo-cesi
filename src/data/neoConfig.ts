@@ -83,7 +83,7 @@ export const NATIONAL_CHALLENGE_CONFIG: NationalChallengeConfig = {
     laboratoire: {
       title: 'Laboratoire interactif',
       summary:
-        "Testez le formulaire intelligent, le mini-quiz, le parcours guidé et la détection d'hésitation.",
+        'Testez le formulaire intelligent, le mini-quiz réactif et la visite guidée interactive.',
       nextHint:
         "Essayez de saisir un e-mail incomplet ou répondez au quiz pour observer l'aide progressive.",
       targetSelector: '[data-neo-target="lab-form-email"]',
@@ -116,40 +116,69 @@ export const NATIONAL_CHALLENGE_CONFIG: NationalChallengeConfig = {
 };
 
 export interface TourStep {
+  id: string;
+  label: string;
   title: string;
   message: string;
-  targetSelector: string;
+  targetSelector?: string;
   section: 'accueil' | 'laboratoire' | 'personnalisation' | 'tableau-de-bord' | 'a-propos';
+  isFinal?: boolean;
 }
 
 export const GUIDED_TOUR_STEPS: TourStep[] = [
   {
-    title: '1/4 • Votre compagnon contextuel',
+    id: 'accueil',
+    label: 'Accueil',
+    title: '1/6 • Accueil',
     message:
-      "Je m'adapte à ce que vous faites sans jamais bloquer votre écran. Vous pouvez me déplacer, me réduire ou me mettre en silence à tout moment.",
+      'Bienvenue ! Cette page d’accueil présente mon rôle de compagnon contextuel et vous permet de tester mes 9 expressions en direct.',
     targetSelector: '[data-neo-target="hero-mascot-stage"]',
     section: 'accueil',
   },
   {
-    title: '2/4 • Le Laboratoire en conditions réelles',
+    id: 'laboratoire',
+    label: 'Laboratoire',
+    title: '2/6 • Laboratoire interactif',
     message:
-      'Ici, je détecte les erreurs de saisie, les hésitations et vos réussites. Chaque indice devient plus précis si vous bloquez plusieurs fois.',
+      'Voici le laboratoire : expérimentez le formulaire intelligent, le mini-quiz réactif et la visite guidée pour voir comment j’adapte mes indices.',
     targetSelector: '[data-neo-target="lab-tabs"]',
     section: 'laboratoire',
   },
   {
-    title: '3/4 • Contrôle total & Personnalisation',
+    id: 'personnalisation',
+    label: 'Personnalisation',
+    title: '3/6 • Personnalisation',
     message:
-      'Choisissez mon mode (Proactif, Discret, Manuel, Silencieux ou Désactivé), mes couleurs et mes options d’accessibilité.',
-    targetSelector: '[data-neo-target="custom-mode-panel"]',
+      'Ici, modifiez mon apparence, mes couleurs, ma taille et mon style en temps réel (et activez ma voix dans les paramètres).',
+    targetSelector: '[data-neo-target="custom-studio"]',
     section: 'personnalisation',
   },
   {
-    title: '4/4 • Transparence totale dans le Tableau de bord',
+    id: 'tableau-de-bord',
+    label: 'Tableau de bord',
+    title: '4/6 • Tableau de bord',
     message:
-      'Toutes les métriques affichées ici reflètent uniquement vos interactions réelles de session, ainsi que mon adaptation locale.',
+      'Consultez ici vos statistiques réelles de session, votre progression globale et l’évolution de mon moteur adaptatif.',
     targetSelector: '[data-neo-target="dashboard-metrics"]',
     section: 'tableau-de-bord',
+  },
+  {
+    id: 'parametres',
+    label: 'Paramètres',
+    title: '5/6 • Paramètres & Contrôle',
+    message:
+      'Cliquez sur Paramètres pour contrôler mes interventions, activer le mode silencieux, la lecture vocale ou me masquer à tout moment.',
+    targetSelector: '[data-neo-target="nav-settings-btn"]',
+    section: 'tableau-de-bord',
+  },
+  {
+    id: 'fin',
+    label: 'Fin du parcours',
+    title: '6/6 • Félicitations !',
+    message:
+      'Bravo, vous connaissez maintenant tout l’espace ! Explorez librement le site ou relancez cette visite guidée quand vous le souhaitez.',
+    section: 'accueil',
+    isFinal: true,
   },
 ];
 
@@ -219,30 +248,6 @@ export const QUIZ_QUESTIONS: QuizQuestion[] = [
     ],
     explanation:
       "Bravo ! C'est exactement le principe du moteur adaptatif local de NÉO.",
-  },
-];
-
-export const MISSION_STEPS = [
-  {
-    id: 'step-1',
-    title: 'Définir la cible du compagnon',
-    description: 'Sélectionnez le profil d’accompagnement adapté au contexte du projet.',
-    choices: ['Accessibilité & inclusion', 'Parcours étudiant & orientation', 'Service public numérique'],
-    hint: 'Choisissez l’un des trois domaines ci-dessus pour calibrer les scénarios.',
-  },
-  {
-    id: 'step-2',
-    title: 'Choisir le seuil de discrétion',
-    description: 'Déterminez à quel moment NÉO doit proposer un indice en cas d’hésitation.',
-    choices: ['Rapide (8 secondes)', 'Équilibré (15 secondes)', 'Ultra-discret (sur erreur uniquement)'],
-    hint: 'Un seuil équilibré évite de couper la réflexion tout en restant réactif.',
-  },
-  {
-    id: 'step-3',
-    title: 'Valider le déploiement statique',
-    description: 'Confirmez la configuration 100 % frontend sans dépendance serveur.',
-    choices: ['Générer la configuration locale'],
-    hint: 'Cliquez sur le bouton de validation pour finaliser ce parcours guidé.',
   },
 ];
 

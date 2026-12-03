@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="data:," />
+    <title>ÉcoCité — Application HTML autonome (Test SDK NÉO)</title>
+    <style>
+      /* CSS volontairement agressif sur l'hôte pour prouver l'isolation Shadow DOM de NÉO */
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font-family: Georgia, 'Times New Roman', serif;
+        background: #f3f7f4;
+        color: #132a1c;
+        line-height: 1.6;
+      }
+      header {
+        background: #14532d;
+        color: #ffffff;
+        padding: 16px 24px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      nav {
+        display: flex;
+        gap: 10px;
+      }
+      nav button, .btn {
+        background: #16a34a;
+        color: #fff;
+        border: none;
+        padding: 8px 14px;
+        border-radius: 8px;
+        cursor: pointer;
+        font-weight: 600;
+      }
+      nav button.secondary, .btn.secondary {
+        background: #0f766e;
+      }
+      main {
+        max-width: 920px;
+        margin: 28px auto;
+        padding: 0 16px;
+        display: grid;
+        gap: 24px;
+      }
+      section.card {
+        background: #ffffff;
+        border: 1px solid #cbd5e1;
+        border-radius: 14px;
+        padding: 20px;
+      }
+      label {
+        display: block;
+        font-weight: 700;
+        margin-bottom: 6px;
+      }
+      input, select {
+        width: 100%;
+        padding: 10px 12px;
+        border: 1px solid #94a3b8;
+        border-radius: 8px;
+        margin-bottom: 14px;
+        font-size: 14px;
+      }
+      .row {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 16px;
+      }
+      .badge {
+        display: inline-block;
+        padding: 3px 10px;
+        border-radius: 999px;
+        background: #dcfce7;
+        color: #166534;
+        font-size: 12px;
+        font-weight: 700;
+      }
+      #eco-status {
+        margin-top: 10px;
+        font-weight: 600;
+        color: #15803d;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div>
+        <strong>ÉcoCité Mobilité</strong>
+        <span style="opacity:0.8;font-size:13px;margin-left:8px;">Test HTML/JS sans React</span>
+      </div>
+      <nav aria-label="Navigation ÉcoCité">
+        <button type="button" data-neo-page="accueil">Accueil</button>
+        <button type="button" data-neo-page="signalement">Signalement</button>
+        <button type="button" data-neo-page="defi-velo">Défi Vélo</button>
+        <button type="button" class="secondary" data-neo-help="accueil">Aide NÉO</button>
+      </nav>
+    </header>
+
+    <main>
+      <section id="eco-hero" class="card">
+        <span class="badge">Site hôte autonome (HTML + JS natif)</span>
+        <h1>Portail citoyen des pistes cyclables</h1>
+        <p>
+          Ce site n’utilise ni React, ni Tailwind, ni aucun fichier du projet CESI. Il charge
+          uniquement le bundle autonome <code>neo-sdk.iife.js</code>.
+        </p>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;">
+          <button type="button" class="btn" id="btn-start-tour">Lancer le parcours guidé (3 étapes)</button>
+          <button type="button" class="btn secondary" id="btn-toggle-lang">Changer de langue (FR/EN)</button>
+          <button type="button" class="btn secondary" id="btn-mode-silent">Mode silencieux</button>
+          <button type="button" class="btn secondary" id="btn-mode-proactif">Mode proactif</button>
+          <button type="button" class="btn secondary" id="btn-destroy">Désinstaller NÉO</button>
+          <button type="button" class="btn" id="btn-reinit">Réinitialiser NÉO</button>
+        </div>
+      </section>
+
+      <section id="eco-form-section" class="card">
+        <h2>Signaler un aménagement cyclable</h2>
+        <form id="eco-form" data-neo-activity="signalement-velo" data-neo-success="Signalement enregistré ! Merci pour votre contribution.">
+          <div class="row">
+            <div>
+              <label for="citizen-name">Nom du citoyen</label>
+              <input id="citizen-name" name="citizenName" type="text" required placeholder="Votre nom" />
+            </div>
+            <div>
+              <label for="postal-code">Code postal (5 chiffres)</label>
+              <input
+                id="postal-code"
+                name="postalCode"
+                type="text"
+                required
+                pattern="[0-9]{5}"
+                placeholder="Ex. : 62000"
+                data-neo-hints="Un code postal français contient uniquement des chiffres.|Vérifiez qu'il comporte exactement 5 chiffres (ex. : 62000)."
+              />
+            </div>
+          </div>
+
+          <div class="row">
+            <div>
+              <label for="facility-type">Type d’aménagement</label>
+              <select id="facility-type" name="facilityType" required>
+                <option value="">-- Choisir --</option>
+                <option value="piste">Piste cyclable</option>
+                <option value="arceau">Arceau de stationnement</option>
+                <option value="eclairage">Éclairage de voie verte</option>
+              </select>
+            </div>
+            <div>
+              <label for="secret-pin">Code confidentiel de suivi (jamais lu par NÉO)</label>
+              <input
+                id="secret-pin"
+                name="secretPin"
+                type="password"
+                required
+                minlength="6"
+                placeholder="6 caractères minimum"
+              />
+            </div>
+          </div>
+
+          <button type="submit" class="btn">Envoyer le signalement</button>
+          <div id="eco-status" role="status"></div>
+        </form>
+      </section>
+
+      <section id="eco-quiz" class="card">
+        <h2>Défi mobilité (Événement personnalisé extensible)</h2>
+        <p>Quelle distance quotidienne moyenne remplace avantageusement un trajet en voiture en centre-ville ?</p>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;">
+          <button type="button" class="btn secondary eco-answer" data-ok="false">50 km aller simple</button>
+          <button type="button" class="btn secondary eco-answer" data-ok="true">Moins de 5 km</button>
+          <button type="button" class="btn secondary eco-answer" data-ok="false">200 km</button>
+        </div>
+      </section>
+    </main>
+
+    <!-- Chargement autonome du SDK universel sans React -->
+    <script src="../../dist-sdk/neo-sdk.iife.js"></script>
+    <script>
+      const ecoConfig = {
+        name: 'NÉO Éco',
+        lang: 'fr',
+        topic: 'Portail citoyen ÉcoCité',
+        storageNamespace: 'ecocite-demo',
+        theme: 'light',
+        colors: { primary: '#15803d', secondary: '#0f172a', accent: '#0d9488' },
+        autoObserveDom: true,
+        welcomeOnFirstVisit: true,
+        pages: {
+          accueil: {
+            title: 'Accueil ÉcoCité',
+            summary: 'Consultez les actions de mobilité douce de votre ville.',
+            nextHint: 'Remplissez un signalement ou testez le défi vélo.',
+            targetSelector: '#btn-start-tour',
+          },
+          signalement: {
+            title: 'Formulaire de signalement',
+            summary: 'Signalez un besoin d’aménagement cyclable.',
+            nextHint: 'Tous les champs obligatoires sont vérifiés automatiquement.',
+            targetSelector: '#eco-form',
+          },
+          'defi-velo': {
+            title: 'Défi Vélo',
+            summary: 'Testez vos connaissances sur la mobilité active.',
+            targetSelector: '#eco-quiz',
+          },
+        },
+        rules: [
+          {
+            id: 'eco-quiz-rule',
+            match: { eventType: 'eco:quiz-wrong' },
+            title: 'Indice mobilité',
+            hints: [
+              'Pensez aux petits trajets du quotidien en ville.',
+              'En France, la majorité des trajets urbains en voiture font quelques kilomètres seulement.',
+            ],
+            severity: 'medium',
+            emotion: 'reflexion',
+            targetSelector: '#eco-quiz',
+          },
+        ],
+        guidedTours: {
+          default: [
+            {
+              id: 'eco-1',
+              title: '1/3 • Bienvenue sur ÉcoCité',
+              message: 'Je suis NÉO, intégré ici sans aucune dépendance React.',
+              targetSelector: '#eco-hero',
+            },
+            {
+              id: 'eco-2',
+              title: '2/3 • Formulaire observé automatiquement',
+              message: 'Je détecte les champs requis ou invalides sans jamais lire votre code confidentiel.',
+              targetSelector: '#eco-form',
+            },
+            {
+              id: 'eco-3',
+              title: '3/3 • Activités personnalisées',
+              message: 'Le site peut aussi m’envoyer ses propres événements métier.',
+              targetSelector: '#eco-quiz',
+              isFinal: true,
+            },
+          ],
+        },
+      };
+
+      let neo = window.NeoCompanion.init(ecoConfig);
+      let currentLang = 'fr';
+
+      document.getElementById('btn-start-tour').addEventListener('click', () => {
+        neo.startTour('default');
+      });
+
+      document.getElementById('btn-toggle-lang').addEventListener('click', () => {
+        currentLang = currentLang === 'fr' ? 'en' : 'fr';
+        neo.configure({ lang: currentLang });
+      });
+
+      document.getElementById('btn-mode-silent').addEventListener('click', () => {
+        neo.setMode('silencieux');
+      });
+
+      document.getElementById('btn-mode-proactif').addEventListener('click', () => {
+        neo.setMode('proactif');
+      });
+
+      document.getElementById('btn-destroy').addEventListener('click', () => {
+        window.NeoCompanion.destroy();
+      });
+
+      document.getElementById('btn-reinit').addEventListener('click', () => {
+        neo = window.NeoCompanion.init(ecoConfig);
+      });
+
+      document.getElementById('eco-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (!e.target.checkValidity()) {
+          e.target.reportValidity();
+          return;
+        }
+        document.getElementById('eco-status').textContent = 'Signalement envoyé avec succès !';
+      });
+
+      document.querySelectorAll('.eco-answer').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (btn.getAttribute('data-ok') === 'true') {
+            neo.emit({
+              type: 'task:completed',
+              context: 'eco-quiz',
+              message: 'Exact ! Les trajets courts sont idéaux à vélo.',
+            });
+          } else {
+            neo.emit({
+              type: 'eco:quiz-wrong',
+              context: 'eco-quiz',
+            });
+          }
+        });
+      });
+    </script>
+  </body>
+</html>

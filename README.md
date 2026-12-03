@@ -13,7 +13,7 @@
 - **Moteur contextuel événementiel** (`src/engine/contextEngine.ts`) : accueil de première visite, détection d'inactivité sans répétition abusive, indices progressifs sur erreurs répétées, célébration des réussites, suivi de progression et aide sur demande (`Alt + N` ou clic).
 - **Assistance adaptative locale** (`src/engine/adaptiveEngine.ts`) : ajuste automatiquement la fréquence et le niveau de détail selon les refus et demandes d'aide, sans IA externe et sans modifier le mode explicite de l'utilisateur.
 - **Contrôle total** : 5 modes (`proactif`, `discret`, `manuel`, `silencieux`, `desactive`), déplacement libre (glisser-déposer + ancrages), redimensionnement, sons discrets Web Audio API, lecture vocale Web Speech API (`fr-FR`), réduction des animations, thèmes clair/sombre et persistance `localStorage`.
-- **Laboratoire interactif & Tableau de bord réel** : 4 scénarios fonctionnels (formulaire intelligent, mini-quiz, parcours guidé, zone de blocage) et métriques calculées uniquement à partir des interactions réelles de session.
+- **Laboratoire interactif & Tableau de bord réel** : 3 scénarios fonctionnels (formulaire intelligent, mini-quiz réactif, visite guidée) et métriques calculées uniquement à partir des interactions réelles de session.
 
 ## Installation et lancement local
 

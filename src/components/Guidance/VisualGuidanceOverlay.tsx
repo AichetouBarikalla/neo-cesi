@@ -55,10 +55,16 @@ export function VisualGuidanceOverlay() {
     };
 
     updateRect();
+    const t1 = window.setTimeout(updateRect, 150);
+    const t2 = window.setTimeout(updateRect, 400);
+    const t3 = window.setTimeout(updateRect, 700);
     window.addEventListener('scroll', updateRect, { passive: true });
     window.addEventListener('resize', updateRect);
 
     return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+      window.clearTimeout(t3);
       window.removeEventListener('scroll', updateRect);
       window.removeEventListener('resize', updateRect);
       if (highlightedEl) {

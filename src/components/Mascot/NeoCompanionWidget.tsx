@@ -1,10 +1,13 @@
 import { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+  ArrowLeft,
+  ArrowRight,
   Check,
   EyeOff,
   HelpCircle,
   Move,
+  RotateCcw,
   SlidersHorizontal,
   Volume2,
   VolumeX,
@@ -50,6 +53,10 @@ export function NeoCompanionWidget({ onOpenSettings }: NeoCompanionWidgetProps) 
     requestHelp,
     acceptGuidance,
     dismissGuidance,
+    startTour,
+    nextTourStep,
+    prevTourStep,
+    quitTour,
     updatePreferences,
     speakCurrentGuidance,
   } = useNeoCompanion();
@@ -152,36 +159,114 @@ export function NeoCompanionWidget({ onOpenSettings }: NeoCompanionWidgetProps) 
               </p>
             )}
 
-            <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
-              {guidance.dismissLabel && (
+            {guidance.kind === 'tour' && guidance.tourMeta && (
+              <div className="mt-3 space-y-1.5">
+                <div className="flex items-center justify-between text-[11px] font-medium opacity-80">
+                  <span>Progression de la visite</span>
+                  <span className="font-mono font-semibold text-cyan-400">
+                    {guidance.tourMeta.stepIndex + 1} / {guidance.tourMeta.totalSteps}
+                  </span>
+                </div>
+                <div
+                  role="progressbar"
+                  aria-valuenow={guidance.tourMeta.stepIndex + 1}
+                  aria-valuemin={1}
+                  aria-valuemax={guidance.tourMeta.totalSteps}
+                  aria-label="Progression de la visite guidée"
+                  className="h-1.5 rounded-full bg-slate-500/25 overflow-hidden"
+                >
+                  <div
+                    className="h-full rounded-full transition-all duration-300"
+                    style={{
+                      width: `${Math.round(
+                        ((guidance.tourMeta.stepIndex + 1) / guidance.tourMeta.totalSteps) * 100,
+                      )}%`,
+                      background: `linear-gradient(90deg, ${preferences.colors.primary}, ${preferences.colors.accent})`,
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+
+            {guidance.kind === 'tour' && guidance.tourMeta ? (
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                 <button
                   type="button"
-                  onClick={() =>
-                    dismissGuidance(
-                      guidance.kind === 'welcome' ||
-                        guidance.kind === 'idle' ||
-                        guidance.kind === 'navigation',
-                    )
-                  }
-                  className="px-3 py-1.5 text-xs font-medium rounded-xl border border-slate-500/30 hover:bg-slate-500/15 transition-colors"
+                  onClick={quitTour}
+                  className="px-2.5 py-1.5 text-xs font-medium rounded-xl border border-slate-500/30 hover:bg-slate-500/15 transition-colors cursor-pointer"
                 >
-                  {guidance.dismissLabel}
+                  Quitter la visite
                 </button>
-              )}
-              {guidance.actionLabel && (
-                <button
-                  type="button"
-                  onClick={acceptGuidance}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-xl text-white shadow-md transition-transform active:scale-95"
-                  style={{
-                    background: `linear-gradient(135deg, ${preferences.colors.primary}, ${preferences.colors.accent})`,
-                  }}
-                >
-                  <Check className="w-3.5 h-3.5" />
-                  {guidance.actionLabel}
-                </button>
-              )}
-            </div>
+
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={prevTourStep}
+                    disabled={guidance.tourMeta.stepIndex === 0}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-xl border border-slate-500/30 hover:bg-slate-500/15 transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+                    Précédent
+                  </button>
+
+                  {guidance.tourMeta.stepIndex === guidance.tourMeta.totalSteps - 1 && (
+                    <button
+                      type="button"
+                      onClick={startTour}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-xl border border-cyan-400/40 text-cyan-400 hover:bg-cyan-500/12 transition-colors cursor-pointer"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                      Relancer
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={nextTourStep}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-xl text-white shadow-md transition-transform active:scale-95 cursor-pointer"
+                    style={{
+                      background: `linear-gradient(135deg, ${preferences.colors.primary}, ${preferences.colors.accent})`,
+                    }}
+                  >
+                    {guidance.actionLabel ?? 'Suivant'}
+                    {guidance.tourMeta.stepIndex < guidance.tourMeta.totalSteps - 1 && (
+                      <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                    )}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
+                {guidance.dismissLabel && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      dismissGuidance(
+                        guidance.kind === 'welcome' ||
+                          guidance.kind === 'idle' ||
+                          guidance.kind === 'navigation',
+                      )
+                    }
+                    className="px-3 py-1.5 text-xs font-medium rounded-xl border border-slate-500/30 hover:bg-slate-500/15 transition-colors"
+                  >
+                    {guidance.dismissLabel}
+                  </button>
+                )}
+                {guidance.actionLabel && (
+                  <button
+                    type="button"
+                    onClick={acceptGuidance}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-xl text-white shadow-md transition-transform active:scale-95"
+                    style={{
+                      background: `linear-gradient(135deg, ${preferences.colors.primary}, ${preferences.colors.accent})`,
+                    }}
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                    {guidance.actionLabel}
+                  </button>
+                )}
+              </div>
+            )}
           </motion.div>
         )}
       </AnimatePresence>

@@ -1,30 +1,44 @@
 import { useState } from 'react';
 import {
   AlertCircle,
+  ArrowLeft,
+  ArrowRight,
   CheckCircle2,
   Compass,
+  Eye,
+  EyeOff,
   FlaskConical,
-  HelpCircle,
-  LockOpen,
   Play,
   RotateCcw,
   Send,
   Sparkles,
+  X,
 } from 'lucide-react';
-import { MISSION_STEPS, QUIZ_QUESTIONS } from '../data/neoConfig';
+import { GUIDED_TOUR_STEPS, QUIZ_QUESTIONS } from '../data/neoConfig';
 import { useNeoCompanion } from '../hooks/useNeoCompanion';
 
-type LabTabId = 'formulaire' | 'quiz' | 'parcours' | 'blocage';
+type LabTabId = 'formulaire' | 'quiz' | 'parcours';
 
 export function LabSection() {
-  const { emit, engineState, preferences, requestHelp } = useNeoCompanion();
+  const {
+    emit,
+    engineState,
+    preferences,
+    startTour,
+    nextTourStep,
+    prevTourStep,
+    goToTourStep,
+    quitTour,
+  } = useNeoCompanion();
   const [activeTab, setActiveTab] = useState<LabTabId>('formulaire');
 
   // --- État Scénario 1 : Formulaire intelligent ---
   const [fullname, setFullname] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [teamCode, setTeamCode] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
   const [formSubmitted, setFormSubmitted] = useState(false);
 
@@ -34,21 +48,11 @@ export function LabSection() {
   const [quizFeedback, setQuizFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const [quizFinished, setQuizFinished] = useState(false);
 
-  // --- État Scénario 3 : Parcours guidé ---
-  const [missionStep, setMissionStep] = useState(0);
-  const [missionSelections, setMissionSelections] = useState<Record<string, string>>({});
-  const [missionDone, setMissionDone] = useState(false);
-
-  // --- État Scénario 4 : Situation de blocage (Interrupteurs logiques) ---
-  const [switches, setSwitches] = useState<[boolean, boolean, boolean]>([false, false, false]);
-  const [puzzleMoves, setPuzzleMoves] = useState(0);
-  const [puzzleSolved, setPuzzleSolved] = useState(false);
-
   const completed = engineState.metrics.completedActivities;
 
   // Validation unitaire d'un champ de formulaire
   const validateSingleField = (
-    fieldId: 'fullname' | 'email' | 'password' | 'code',
+    fieldId: 'fullname' | 'email' | 'password' | 'confirmPassword',
     value: string,
   ): { errorType?: string; message?: string; selector: string; label: string } => {
     if (fieldId === 'fullname') {
@@ -88,10 +92,31 @@ export function LabSection() {
 
     if (fieldId === 'password') {
       const selector = '[data-neo-target="lab-form-password"]';
-      if (value.length < 8) {
+      const hasMinLength = value.length >= 8;
+      const hasSpecialChar = /[!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?`~]/.test(value);
+
+      if (!hasMinLength && !hasSpecialChar) {
         return {
-          errorType: 'weak-password',
-          message: 'Le mot de passe doit comporter au moins 8 caractères.',
+          errorType: 'password-length-and-special',
+          message:
+            'Le mot de passe doit contenir au moins 8 caractères et un caractère spécial (@, #, !, $, % ou &).',
+          selector,
+          label: 'Mot de passe',
+        };
+      }
+      if (!hasMinLength) {
+        return {
+          errorType: 'password-too-short',
+          message: 'Le mot de passe doit contenir au moins 8 caractères.',
+          selector,
+          label: 'Mot de passe',
+        };
+      }
+      if (!hasSpecialChar) {
+        return {
+          errorType: 'password-missing-special',
+          message:
+            'Le mot de passe doit contenir au moins un caractère spécial (@, #, !, $, % ou &).',
           selector,
           label: 'Mot de passe',
         };
@@ -99,19 +124,39 @@ export function LabSection() {
       return { selector, label: 'Mot de passe' };
     }
 
-    const selector = '[data-neo-target="lab-form-code"]';
-    if (value.trim().toUpperCase() !== 'CESI-2026') {
+    const selector = '[data-neo-target="lab-form-confirm-password"]';
+    if (!value) {
       return {
-        errorType: 'invalid-code',
-        message: 'Le code d’équipe attendu est CESI-2026.',
+        errorType: 'empty-confirm',
+        message: 'Veuillez confirmer votre mot de passe.',
         selector,
-        label: 'Code d’équipe',
+        label: 'Confirmer le mot de passe',
       };
     }
-    return { selector, label: 'Code d’équipe' };
+    if (value !== password) {
+      return {
+        errorType: 'password-mismatch',
+        message: 'Les deux mots de passe ne sont pas identiques.',
+        selector,
+        label: 'Confirmer le mot de passe',
+      };
+    }
+    return { selector, label: 'Confirmer le mot de passe' };
   };
 
-  const handleFieldBlur = (fieldId: 'fullname' | 'email' | 'password' | 'code', value: string) => {
+  const clearFieldError = (fieldId: string) => {
+    if (!formErrors[fieldId]) return;
+    setFormErrors((prev) => {
+      const next = { ...prev };
+      delete next[fieldId];
+      return next;
+    });
+  };
+
+  const handleFieldBlur = (
+    fieldId: 'fullname' | 'email' | 'password' | 'confirmPassword',
+    value: string,
+  ) => {
     if (!value) return;
     const res = validateSingleField(fieldId, value);
     if (res.errorType && res.message) {
@@ -134,11 +179,11 @@ export function LabSection() {
 
   const handleFormSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const checks: Array<['fullname' | 'email' | 'password' | 'code', string]> = [
+    const checks: Array<['fullname' | 'email' | 'password' | 'confirmPassword', string]> = [
       ['fullname', fullname],
       ['email', email],
       ['password', password],
-      ['code', teamCode],
+      ['confirmPassword', confirmPassword],
     ];
 
     const nextErrors: Record<string, string> = {};
@@ -239,61 +284,10 @@ export function LabSection() {
     setQuizFinished(false);
   };
 
-  // Gestion du Parcours guidé
-  const currentMission = MISSION_STEPS[missionStep];
-
-  const handleSelectMissionChoice = (choice: string) => {
-    setMissionSelections((prev) => ({ ...prev, [currentMission.id]: choice }));
-    if (missionStep < MISSION_STEPS.length - 1) {
-      setMissionStep((prev) => prev + 1);
-    } else {
-      setMissionDone(true);
-      emit('task:completed', {
-        taskId: 'lab-mission',
-        title: 'Parcours guidé multi-étapes',
-      });
-    }
-  };
-
-  // Gestion de la Zone de blocage (Puzzle à 3 verrous)
-  // Cliquer sur 0 inverse 0 & 1 ; cliquer sur 1 inverse 1 & 2 ; cliquer sur 2 inverse 2.
-  const handleToggleSwitch = (idx: 0 | 1 | 2) => {
-    if (puzzleSolved) return;
-    const next: [boolean, boolean, boolean] = [...switches] as [boolean, boolean, boolean];
-    if (idx === 0) {
-      next[0] = !next[0];
-      next[1] = !next[1];
-    } else if (idx === 1) {
-      next[1] = !next[1];
-      next[2] = !next[2];
-    } else {
-      next[2] = !next[2];
-    }
-    const moves = puzzleMoves + 1;
-    setSwitches(next);
-    setPuzzleMoves(moves);
-
-    if (next[0] && next[1] && next[2]) {
-      setPuzzleSolved(true);
-      emit('task:completed', {
-        taskId: 'lab-blockage',
-        title: 'Résolution de blocage',
-      });
-    } else if (moves === 4) {
-      // Si l'utilisateur semble tourner en rond au 4e essai, NÉO propose une piste contextuelle
-      emit('user:idle', {
-        durationMs: 8000,
-        section: 'laboratoire',
-        targetId: 'lab-puzzle-card',
-      });
-    }
-  };
-
   const tabs: Array<{ id: LabTabId; label: string; taskId: string }> = [
     { id: 'formulaire', label: '1. Formulaire intelligent', taskId: 'lab-form' },
     { id: 'quiz', label: '2. Mini-quiz réactif', taskId: 'lab-quiz' },
-    { id: 'parcours', label: '3. Parcours guidé', taskId: 'lab-mission' },
-    { id: 'blocage', label: '4. Zone de blocage', taskId: 'lab-blockage' },
+    { id: 'parcours', label: '3. Visite guidée', taskId: 'lab-mission' },
   ];
 
   return (
@@ -313,7 +307,7 @@ export function LabSection() {
           </h2>
           <p className="mt-2 text-sm sm:text-base opacity-80 max-w-3xl">
             Testez les réactions réelles de {preferences.name} face à vos saisies, vos erreurs
-            répétées, vos hésitations et vos réussites. Complétez les 4 scénarios pour atteindre
+            répétées, vos hésitations et vos réussites. Complétez les 3 scénarios pour atteindre
             100 % de progression.
           </p>
         </div>
@@ -373,7 +367,10 @@ export function LabSection() {
                   data-neo-target="lab-form-fullname"
                   type="text"
                   value={fullname}
-                  onChange={(e) => setFullname(e.target.value)}
+                  onChange={(e) => {
+                    setFullname(e.target.value);
+                    clearFieldError('fullname');
+                  }}
                   onBlur={() => handleFieldBlur('fullname', fullname)}
                   placeholder="Ex. : Camille Martin"
                   aria-invalid={Boolean(formErrors.fullname)}
@@ -396,7 +393,10 @@ export function LabSection() {
                   data-neo-target="lab-form-email"
                   type="email"
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    clearFieldError('email');
+                  }}
                   onBlur={() => handleFieldBlur('email', email)}
                   placeholder="Ex. : camille@cesi.fr"
                   aria-invalid={Boolean(formErrors.email)}
@@ -415,17 +415,40 @@ export function LabSection() {
                   <label htmlFor="lab-password" className="block text-sm font-medium mb-1.5">
                     Mot de passe (8+ car.)
                   </label>
-                  <input
-                    id="lab-password"
-                    data-neo-target="lab-form-password"
-                    type="password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    onBlur={() => handleFieldBlur('password', password)}
-                    placeholder="Minimum 8 caractères"
-                    aria-invalid={Boolean(formErrors.password)}
-                    className="w-full px-4 py-2.5 rounded-xl bg-slate-500/10 border border-slate-500/25 focus:border-cyan-400 outline-none text-sm"
-                  />
+                  <div className="relative">
+                    <input
+                      id="lab-password"
+                      data-neo-target="lab-form-password"
+                      type={showPassword ? 'text' : 'password'}
+                      value={password}
+                      onChange={(e) => {
+                        setPassword(e.target.value);
+                        clearFieldError('password');
+                        clearFieldError('confirmPassword');
+                      }}
+                      onBlur={() => handleFieldBlur('password', password)}
+                      placeholder="Minimum 8 caractères"
+                      aria-invalid={Boolean(formErrors.password)}
+                      className="w-full px-4 py-2.5 pr-11 rounded-xl bg-slate-500/10 border border-slate-500/25 focus:border-cyan-400 outline-none text-sm"
+                    />
+                    <button
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      aria-pressed={showPassword}
+                      aria-label={
+                        showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'
+                      }
+                      title={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+                      className="absolute inset-y-0 right-0 z-30 flex items-center px-3 rounded-r-xl cursor-pointer pointer-events-auto opacity-75 hover:opacity-100 hover:text-cyan-400 transition-colors"
+                    >
+                      {showPassword ? (
+                        <EyeOff className="w-4 h-4" aria-hidden="true" />
+                      ) : (
+                        <Eye className="w-4 h-4" aria-hidden="true" />
+                      )}
+                    </button>
+                  </div>
                   {formErrors.password && (
                     <p className="mt-1.5 text-xs text-amber-400 flex items-center gap-1.5" role="alert">
                       <AlertCircle className="w-3.5 h-3.5 shrink-0" />
@@ -435,24 +458,52 @@ export function LabSection() {
                 </div>
 
                 <div>
-                  <label htmlFor="lab-code" className="block text-sm font-medium mb-1.5">
-                    Code d’équipe (indice : CESI-2026)
+                  <label htmlFor="lab-confirm-password" className="block text-sm font-medium mb-1.5">
+                    Confirmer le mot de passe
                   </label>
-                  <input
-                    id="lab-code"
-                    data-neo-target="lab-form-code"
-                    type="text"
-                    value={teamCode}
-                    onChange={(e) => setTeamCode(e.target.value)}
-                    onBlur={() => handleFieldBlur('code', teamCode)}
-                    placeholder="CESI-2026"
-                    aria-invalid={Boolean(formErrors.code)}
-                    className="w-full px-4 py-2.5 rounded-xl bg-slate-500/10 border border-slate-500/25 focus:border-cyan-400 outline-none text-sm uppercase"
-                  />
-                  {formErrors.code && (
+                  <div className="relative">
+                    <input
+                      id="lab-confirm-password"
+                      data-neo-target="lab-form-confirm-password"
+                      type={showConfirmPassword ? 'text' : 'password'}
+                      value={confirmPassword}
+                      onChange={(e) => {
+                        setConfirmPassword(e.target.value);
+                        clearFieldError('confirmPassword');
+                      }}
+                      onBlur={() => handleFieldBlur('confirmPassword', confirmPassword)}
+                      placeholder="Répétez le mot de passe"
+                      aria-invalid={Boolean(formErrors.confirmPassword)}
+                      className="w-full px-4 py-2.5 pr-11 rounded-xl bg-slate-500/10 border border-slate-500/25 focus:border-cyan-400 outline-none text-sm"
+                    />
+                    <button
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => setShowConfirmPassword((prev) => !prev)}
+                      aria-pressed={showConfirmPassword}
+                      aria-label={
+                        showConfirmPassword
+                          ? 'Masquer la confirmation du mot de passe'
+                          : 'Afficher la confirmation du mot de passe'
+                      }
+                      title={
+                        showConfirmPassword
+                          ? 'Masquer la confirmation du mot de passe'
+                          : 'Afficher la confirmation du mot de passe'
+                      }
+                      className="absolute inset-y-0 right-0 z-30 flex items-center px-3 rounded-r-xl cursor-pointer pointer-events-auto opacity-75 hover:opacity-100 hover:text-cyan-400 transition-colors"
+                    >
+                      {showConfirmPassword ? (
+                        <EyeOff className="w-4 h-4" aria-hidden="true" />
+                      ) : (
+                        <Eye className="w-4 h-4" aria-hidden="true" />
+                      )}
+                    </button>
+                  </div>
+                  {formErrors.confirmPassword && (
                     <p className="mt-1.5 text-xs text-amber-400 flex items-center gap-1.5" role="alert">
                       <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                      {formErrors.code}
+                      {formErrors.confirmPassword}
                     </p>
                   )}
                 </div>
@@ -475,8 +526,8 @@ export function LabSection() {
                   onClick={() => {
                     setFullname('Camille Martin');
                     setEmail('camille@cesi.fr');
-                    setPassword('NeoCesi2026');
-                    setTeamCode('CESI-2026');
+                    setPassword('Neo@Cesi2026');
+                    setConfirmPassword('Neo@Cesi2026');
                     setFormErrors({});
                   }}
                   className="text-xs font-medium underline underline-offset-4 opacity-75 hover:opacity-100"
@@ -587,205 +638,132 @@ export function LabSection() {
           </div>
         )}
 
-        {/* Scénario 3 : Parcours guidé multi-étapes */}
+        {/* Scénario 3 : Visite guidée interactive du site */}
         {activeTab === 'parcours' && (
           <div className="neo-card rounded-3xl p-6 sm:p-8 max-w-3xl space-y-6">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2">
                 <Compass className="w-5 h-5 text-cyan-400" aria-hidden="true" />
-                <h3 className="text-xl font-bold">Parcours de configuration guidé</h3>
+                <h3 className="text-xl font-bold">Visite guidée interactive du site</h3>
               </div>
               <span className="text-xs font-mono px-2.5 py-1 rounded-full bg-slate-500/15">
-                Étape {missionStep + 1} / {MISSION_STEPS.length}
+                {engineState.tourActive
+                  ? `Étape ${engineState.tourStepIndex + 1} / ${GUIDED_TOUR_STEPS.length}`
+                  : completed.includes('lab-mission')
+                    ? `Terminée (${GUIDED_TOUR_STEPS.length} / ${GUIDED_TOUR_STEPS.length})`
+                    : `${GUIDED_TOUR_STEPS.length} étapes`}
               </span>
             </div>
 
-            {/* Barre d'étapes */}
-            <div className="grid grid-cols-3 gap-2">
-              {MISSION_STEPS.map((st, idx) => (
-                <div
-                  key={st.id}
-                  className={`h-2 rounded-full transition-colors ${
-                    missionDone || idx < missionStep
-                      ? 'bg-emerald-400'
-                      : idx === missionStep
-                        ? 'bg-cyan-400'
-                        : 'bg-slate-500/25'
-                  }`}
-                />
-              ))}
+            <p className="text-sm opacity-80 leading-relaxed">
+              Laissez {preferences.name} vous accompagner à travers les vraies sections du site
+              (Accueil, Laboratoire, Personnalisation, Tableau de bord et Paramètres) avec mise en
+              évidence lumineuse, flèche directionnelle et navigation libre.
+            </p>
+
+            {/* Barre de progression des 6 étapes */}
+            <div className="grid grid-cols-6 gap-2" aria-hidden="true">
+              {GUIDED_TOUR_STEPS.map((st, idx) => {
+                const isDone =
+                  completed.includes('lab-mission') ||
+                  (engineState.tourActive && idx < engineState.tourStepIndex);
+                const isCurrent = engineState.tourActive && idx === engineState.tourStepIndex;
+                return (
+                  <div
+                    key={st.id}
+                    className={`h-2 rounded-full transition-colors ${
+                      isDone ? 'bg-emerald-400' : isCurrent ? 'bg-cyan-400' : 'bg-slate-500/25'
+                    }`}
+                  />
+                );
+              })}
             </div>
 
-            {!missionDone ? (
-              <div className="space-y-4">
-                <div>
-                  <h4 className="text-lg font-semibold">{currentMission.title}</h4>
-                  <p className="text-sm opacity-80 mt-1">{currentMission.description}</p>
-                </div>
-
-                <div className="flex flex-wrap gap-3">
-                  {currentMission.choices.map((choice) => (
-                    <button
-                      key={choice}
-                      type="button"
-                      onClick={() => handleSelectMissionChoice(choice)}
-                      className="px-4 py-3 rounded-xl border border-cyan-400/35 bg-cyan-500/10 hover:bg-cyan-500/20 text-sm font-semibold transition-all"
-                    >
-                      {choice}
-                    </button>
-                  ))}
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    emit('quiz:incorrect', {
-                      questionId: currentMission.id,
-                      attempt: 1,
-                      hint: currentMission.hint,
-                    })
-                  }
-                  className="inline-flex items-center gap-1.5 text-xs font-medium text-cyan-400 hover:underline"
-                >
-                  <HelpCircle className="w-3.5 h-3.5" />
-                  Demander un indice sur cette étape
-                </button>
-              </div>
-            ) : (
-              <div className="space-y-4">
-                <div className="p-4 rounded-2xl bg-emerald-500/15 border border-emerald-400/30 text-sm">
-                  <p className="font-semibold text-emerald-300 mb-2">
-                    Parcours terminé ! Récapitulatif de vos choix :
-                  </p>
-                  <ul className="space-y-1 text-xs opacity-90">
-                    {MISSION_STEPS.map((st) => (
-                      <li key={st.id}>
-                        • {st.title} : <strong>{missionSelections[st.id]}</strong>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMissionStep(0);
-                    setMissionSelections({});
-                    setMissionDone(false);
-                  }}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-slate-500/25 text-xs font-semibold hover:bg-slate-500/10"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  Relancer le parcours
-                </button>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Scénario 4 : Situation de blocage & Bus d'événements */}
-        {activeTab === 'blocage' && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <div
-              data-neo-target="lab-puzzle-card"
-              className="lg:col-span-7 neo-card rounded-3xl p-6 sm:p-8 space-y-5"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <LockOpen className="w-5 h-5 text-amber-400" aria-hidden="true" />
-                  <h3 className="text-xl font-bold">Situation de blocage : Verrous couplés</h3>
-                </div>
-                <span className="text-xs font-mono opacity-75">{puzzleMoves} coup(s)</span>
-              </div>
-
-              <p className="text-sm opacity-80">
-                Activez simultanément les 3 verrous ci-dessous. Attention : le verrou 1 bascule 1 et 2 ;
-                le verrou 2 bascule 2 et 3 ; le verrou 3 bascule uniquement le 3. Après 4 coups infructueux
-                ou une période d’inactivité, {preferences.name} vous propose discrètement une piste.
-              </p>
-
-              <div className="grid grid-cols-3 gap-3">
-                {switches.map((isOn, idx) => (
+            {/* Étapes cliquables pour démarrer ou rejoindre directement une étape */}
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+              {GUIDED_TOUR_STEPS.map((st, idx) => {
+                const isCurrent = engineState.tourActive && engineState.tourStepIndex === idx;
+                return (
                   <button
-                    key={idx}
+                    key={st.id}
                     type="button"
-                    onClick={() => handleToggleSwitch(idx as 0 | 1 | 2)}
-                    aria-pressed={isOn}
-                    className={`p-4 rounded-2xl border text-center font-semibold transition-all ${
-                      isOn
-                        ? 'border-emerald-400 bg-emerald-500/15 text-emerald-300'
-                        : 'border-slate-500/30 bg-slate-500/10 opacity-85 hover:border-cyan-400/50'
+                    onClick={() => goToTourStep(idx)}
+                    aria-current={isCurrent ? 'step' : undefined}
+                    className={`text-left p-3 rounded-2xl border transition-all cursor-pointer ${
+                      isCurrent
+                        ? 'border-cyan-400 bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 shadow-sm'
+                        : 'border-slate-500/20 hover:border-cyan-400/50 hover:bg-slate-500/10'
                     }`}
                   >
-                    <div className="text-xs opacity-75 mb-1">Verrou {idx + 1}</div>
-                    <div className="text-sm">{isOn ? 'ACTIF' : 'INACTIF'}</div>
+                    <div className="text-[11px] font-mono opacity-75">
+                      Étape {idx + 1} / {GUIDED_TOUR_STEPS.length}
+                    </div>
+                    <div className="text-sm font-semibold mt-0.5">{st.label}</div>
                   </button>
-                ))}
-              </div>
+                );
+              })}
+            </div>
 
-              {puzzleSolved ? (
-                <div className="p-4 rounded-2xl bg-emerald-500/15 border border-emerald-400/30 text-sm text-emerald-300">
-                  Verrous synchronisés en {puzzleMoves} coup(s) ! Scénario validé.
-                </div>
-              ) : (
+            {/* Contrôles de la visite */}
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <div className="flex flex-wrap items-center gap-2.5">
                 <button
                   type="button"
-                  onClick={() => {
-                    setSwitches([false, false, false]);
-                    setPuzzleMoves(0);
+                  onClick={startTour}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold text-white shadow-md transition-transform active:scale-95 cursor-pointer"
+                  style={{
+                    background: `linear-gradient(135deg, ${preferences.colors.primary}, ${preferences.colors.accent})`,
                   }}
-                  className="text-xs font-medium underline underline-offset-4 opacity-75 hover:opacity-100"
                 >
-                  Réinitialiser les verrous
+                  {engineState.tourActive || completed.includes('lab-mission') ? (
+                    <>
+                      <RotateCcw className="w-4 h-4" aria-hidden="true" />
+                      Relancer la visite
+                    </>
+                  ) : (
+                    <>
+                      <Play className="w-4 h-4" aria-hidden="true" />
+                      Démarrer la visite guidée
+                    </>
+                  )}
+                </button>
+
+                {engineState.tourActive && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={prevTourStep}
+                      disabled={engineState.tourStepIndex === 0}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-slate-500/25 text-xs font-semibold hover:bg-slate-500/10 disabled:opacity-40 cursor-pointer"
+                    >
+                      <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+                      Précédent
+                    </button>
+                    <button
+                      type="button"
+                      onClick={nextTourStep}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-cyan-400/40 bg-cyan-500/12 text-xs font-semibold hover:bg-cyan-500/20 cursor-pointer"
+                    >
+                      {engineState.tourStepIndex < GUIDED_TOUR_STEPS.length - 1
+                        ? 'Suivant'
+                        : 'Terminer'}
+                      <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                  </>
+                )}
+              </div>
+
+              {engineState.tourActive && (
+                <button
+                  type="button"
+                  onClick={quitTour}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-500/25 text-xs font-medium opacity-80 hover:opacity-100 hover:bg-slate-500/10 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" aria-hidden="true" />
+                  Quitter la visite
                 </button>
               )}
             </div>
-
-            <aside className="lg:col-span-5 neo-card rounded-3xl p-6 space-y-4">
-              <h4 className="font-bold text-base flex items-center gap-2">
-                <Play className="w-4 h-4 text-cyan-400" />
-                Déclencheurs rapides pour le jury
-              </h4>
-              <p className="text-xs opacity-75 leading-relaxed">
-                Déclenchez directement les événements normalisés du moteur contextuel pour vérifier
-                immédiatement les réactions de {preferences.name} selon le mode actif.
-              </p>
-              <div className="flex flex-col gap-2">
-                <button
-                  type="button"
-                  onClick={() =>
-                    emit('user:idle', {
-                      durationMs: preferences.inactivityDelayMs,
-                      section: 'laboratoire',
-                      targetId: 'lab-puzzle-card',
-                    })
-                  }
-                  className="w-full text-left px-3.5 py-2.5 rounded-xl border border-slate-500/25 hover:border-cyan-400/50 text-xs font-medium transition-colors"
-                >
-                  Simuler <code className="text-cyan-400">user:idle</code> (hésitation)
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    emit('form:error', {
-                      fieldId: 'email',
-                      fieldLabel: 'Adresse e-mail',
-                      errorType: 'missing-at',
-                      targetSelector: '[data-neo-target="lab-tabs"]',
-                    })
-                  }
-                  className="w-full text-left px-3.5 py-2.5 rounded-xl border border-slate-500/25 hover:border-amber-400/50 text-xs font-medium transition-colors"
-                >
-                  Simuler <code className="text-amber-400">form:error</code> (indice progressif)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => requestHelp('button')}
-                  className="w-full text-left px-3.5 py-2.5 rounded-xl border border-slate-500/25 hover:border-violet-400/50 text-xs font-medium transition-colors"
-                >
-                  Déclencher <code className="text-violet-400">help:requested</code> (aide manuelle)
-                </button>
-              </div>
-            </aside>
           </div>
         )}
       </div>

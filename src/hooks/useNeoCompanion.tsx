@@ -68,6 +68,9 @@ export interface NeoContextValue {
   dismissGuidance: (refused?: boolean) => void;
   startTour: () => void;
   nextTourStep: () => void;
+  prevTourStep: () => void;
+  goToTourStep: (stepIndex: number) => void;
+  quitTour: () => void;
   showMascot: () => void;
   speakCurrentGuidance: () => void;
   engine: NeoContextEngine;
@@ -244,30 +247,81 @@ export function NeoProvider({ children, config = NATIONAL_CHALLENGE_CONFIG }: Ne
     [engine, activeSection],
   );
 
+  const scrollToTourTarget = useCallback(
+    (section: AppSectionId, targetSelector?: string) => {
+      setActiveSection(section);
+      engine.dispatch('page:changed', { section });
+
+      const scrollBehavior = effectiveReducedMotion ? 'auto' : 'smooth';
+      if (targetSelector === '[data-neo-target="nav-settings-btn"]') {
+        // Le bouton Paramètres est dans l'en-tête fixe : pas besoin de scroller hors de la vue
+        return;
+      }
+      const targetEl = targetSelector ? document.querySelector<HTMLElement>(targetSelector) : null;
+      if (targetEl) {
+        targetEl.scrollIntoView({ behavior: scrollBehavior, block: 'center' });
+        return;
+      }
+      const sectionEl = document.getElementById(`section-${section}`);
+      if (sectionEl) {
+        sectionEl.scrollIntoView({ behavior: scrollBehavior, block: 'start' });
+      }
+    },
+    [engine, effectiveReducedMotion],
+  );
+
   const startTour = useCallback(() => {
-    setActiveSection('accueil');
+    if (preferences.mode === 'desactive') {
+      updatePreferences({ mode: 'proactif' });
+    }
+    const step = GUIDED_TOUR_STEPS[0];
+    scrollToTourTarget(step.section, step.targetSelector);
     engine.dispatch('tour:started', { stepIndex: 0 });
-  }, [engine]);
+  }, [engine, preferences.mode, updatePreferences, scrollToTourTarget]);
+
+  const goToTourStep = useCallback(
+    (stepIndex: number) => {
+      if (stepIndex < 0) return;
+      if (stepIndex >= GUIDED_TOUR_STEPS.length) {
+        engine.dispatch('tour:step', {
+          stepIndex,
+          title: 'Visite terminée',
+          message: 'Bonne exploration !',
+        });
+        return;
+      }
+      const step = GUIDED_TOUR_STEPS[stepIndex];
+      scrollToTourTarget(step.section, step.targetSelector);
+      engine.dispatch('tour:step', {
+        stepIndex,
+        targetSelector: step.targetSelector,
+        title: step.title,
+        message: step.message,
+      });
+    },
+    [engine, scrollToTourTarget],
+  );
 
   const nextTourStep = useCallback(() => {
     const nextIndex = engine.getState().tourStepIndex + 1;
-    if (nextIndex >= GUIDED_TOUR_STEPS.length) {
-      engine.dispatch('tour:step', {
-        stepIndex: nextIndex,
-        title: 'Visite terminée',
-        message: 'Bonne exploration !',
-      });
-      return;
+    goToTourStep(nextIndex);
+  }, [engine, goToTourStep]);
+
+  const prevTourStep = useCallback(() => {
+    const prevIndex = engine.getState().tourStepIndex - 1;
+    if (prevIndex >= 0) {
+      goToTourStep(prevIndex);
     }
-    const step = GUIDED_TOUR_STEPS[nextIndex];
-    setActiveSection(step.section);
-    engine.dispatch('tour:step', {
-      stepIndex: nextIndex,
-      targetSelector: step.targetSelector,
-      title: step.title,
-      message: step.message,
+  }, [engine, goToTourStep]);
+
+  const quitTour = useCallback(() => {
+    stopSpeech();
+    const g = engine.getState().guidance;
+    engine.dispatch('guidance:dismissed', {
+      guidanceId: g?.id ?? 'tour',
+      reason: 'user-closed',
     });
-  }, [engine]);
+  }, [engine, stopSpeech]);
 
   const acceptGuidance = useCallback(() => {
     const g = engine.getState().guidance;
@@ -391,6 +445,9 @@ export function NeoProvider({ children, config = NATIONAL_CHALLENGE_CONFIG }: Ne
       dismissGuidance,
       startTour,
       nextTourStep,
+      prevTourStep,
+      goToTourStep,
+      quitTour,
       showMascot,
       speakCurrentGuidance,
       engine,
@@ -410,6 +467,9 @@ export function NeoProvider({ children, config = NATIONAL_CHALLENGE_CONFIG }: Ne
       dismissGuidance,
       startTour,
       nextTourStep,
+      prevTourStep,
+      goToTourStep,
+      quitTour,
       showMascot,
       speakCurrentGuidance,
       engine,

@@ -178,6 +178,10 @@ export interface NeoGuidance {
   createdAt: number;
   actionType?: 'start-tour' | 'focus-target' | 'next-step' | 'navigate-lab' | 'acknowledge';
   nextSection?: AppSectionId;
+  tourMeta?: {
+    stepIndex: number;
+    totalSteps: number;
+  };
 }
 
 export interface AdaptiveProfile {

@@ -53,16 +53,33 @@ describe('NeoContextEngine & adaptiveEngine', () => {
     expect(afterSuccess.metrics.errorsCorrectedAfterHelp).toBe(1);
   });
 
-  it('5. Suit la réussite d’une activité et calcule la progression réelle', () => {
+  it('5. Suit la réussite d’une activité et atteint 100 % après les 3 activités du laboratoire', () => {
     const engine = new NeoContextEngine({ ...DEFAULT_PREFERENCES, mode: 'proactif' });
+    expect(engine.getState().metrics.totalActivitiesCount).toBe(3);
+
     engine.dispatch('task:completed', {
       taskId: 'lab-form',
       title: 'Formulaire intelligent',
     });
-    const state = engine.getState();
-    expect(state.emotion).toBe('reussite');
-    expect(state.metrics.completedActivities).toEqual(['lab-form']);
-    expect(state.metrics.progressPercent).toBeGreaterThan(0);
+    const state1 = engine.getState();
+    expect(state1.emotion).toBe('reussite');
+    expect(state1.metrics.completedActivities).toEqual(['lab-form']);
+    expect(state1.metrics.progressPercent).toBeGreaterThan(0);
+    expect(state1.metrics.progressPercent).toBeLessThan(100);
+
+    engine.dispatch('task:completed', {
+      taskId: 'lab-quiz',
+      title: 'Mini-quiz UX & Accessibilité',
+    });
+    expect(engine.getState().metrics.progressPercent).toBeLessThan(100);
+
+    engine.dispatch('task:completed', {
+      taskId: 'lab-mission',
+      title: 'Visite guidée interactive',
+    });
+    const state3 = engine.getState();
+    expect(state3.metrics.completedActivities).toEqual(['lab-form', 'lab-quiz', 'lab-mission']);
+    expect(state3.metrics.progressPercent).toBe(100);
   });
 
   it('6. Répond à une demande manuelle d’aide même en mode manuel', () => {
@@ -130,5 +147,57 @@ describe('NeoContextEngine & adaptiveEngine', () => {
       errorType: 'missing-at',
     });
     expect(engine.getState().guidance).toBeNull();
+  });
+
+  it('Explique précisément la condition manquante du mot de passe sans donner d’exemple à recopier', () => {
+    const engine = new NeoContextEngine({ ...DEFAULT_PREFERENCES, mode: 'proactif' });
+
+    engine.dispatch('form:error', {
+      fieldId: 'password',
+      fieldLabel: 'Mot de passe',
+      errorType: 'password-missing-special',
+    });
+    const missingSpecial = engine.getState().guidance?.message ?? '';
+    expect(missingSpecial).toContain('caractère spécial');
+    expect(missingSpecial).not.toContain('NeoCesi');
+    expect(missingSpecial).not.toContain('NuitInfo');
+
+    engine.dispatch('form:error', {
+      fieldId: 'password',
+      fieldLabel: 'Mot de passe',
+      errorType: 'password-too-short',
+    });
+    const tooShort = engine.getState().guidance?.message ?? '';
+    expect(tooShort).toContain('8 caractères');
+
+    engine.dispatch('form:error', {
+      fieldId: 'password',
+      fieldLabel: 'Mot de passe',
+      errorType: 'password-length-and-special',
+    });
+    const bothMissing = engine.getState().guidance?.message ?? '';
+    expect(bothMissing).toContain('8 caractères');
+    expect(bothMissing).toMatch(/(caractère|symbole) spécial/i);
+  });
+
+  it('Signale les mots de passe non identiques et guide l’utilisateur pour corriger', () => {
+    const engine = new NeoContextEngine({ ...DEFAULT_PREFERENCES, mode: 'proactif' });
+
+    engine.dispatch('form:error', {
+      fieldId: 'confirmPassword',
+      fieldLabel: 'Confirmer le mot de passe',
+      errorType: 'password-mismatch',
+    });
+    const h1 = engine.getState().guidance?.message ?? '';
+    expect(engine.getState().emotion).toBe('erreur');
+    expect(h1).toContain('pas identiques');
+
+    engine.dispatch('form:error', {
+      fieldId: 'confirmPassword',
+      fieldLabel: 'Confirmer le mot de passe',
+      errorType: 'password-mismatch',
+    });
+    const h2 = engine.getState().guidance?.message ?? '';
+    expect(h2).toContain('icône œil');
   });
 });

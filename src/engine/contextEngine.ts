@@ -33,7 +33,7 @@ export interface ContextEngineState {
 
 type Listener = (state: ContextEngineState) => void;
 
-const TOTAL_LAB_ACTIVITIES = 4; // Formulaire, Quiz, Parcours guidé, Zone d'hésitation
+const TOTAL_LAB_ACTIVITIES = 3; // Formulaire intelligent, Mini-quiz réactif, Visite guidée
 
 function createId(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -214,9 +214,12 @@ export class NeoContextEngine {
   }
 
   private computeProgress(completedActivities: string[], visitedSections: string[]): number {
-    const activityWeight = (completedActivities.length / TOTAL_LAB_ACTIVITIES) * 75;
-    const sectionWeight = (Math.min(visitedSections.length, 5) / 5) * 25;
-    return Math.min(100, Math.round(activityWeight + sectionWeight));
+    if (completedActivities.length >= TOTAL_LAB_ACTIVITIES) {
+      return 100;
+    }
+    const activityWeight = (completedActivities.length / TOTAL_LAB_ACTIVITIES) * 80;
+    const sectionWeight = (Math.min(visitedSections.length, 5) / 5) * 20;
+    return Math.min(99, Math.round(activityWeight + sectionWeight));
   }
 
   private offerGuidance(
@@ -771,30 +774,35 @@ export class NeoContextEngine {
 
       case 'tour:started': {
         const p = payload as NeoEventPayloadMap['tour:started'];
-        const step = GUIDED_TOUR_STEPS[p.stepIndex] ?? GUIDED_TOUR_STEPS[0];
+        const idx = Math.max(0, Math.min(GUIDED_TOUR_STEPS.length - 1, p.stepIndex));
+        const step = GUIDED_TOUR_STEPS[idx];
+        const isFinal = Boolean(step.isFinal);
         this.state = {
           ...this.state,
           tourActive: true,
-          tourStepIndex: p.stepIndex,
-          emotion: 'accueil',
+          tourStepIndex: idx,
+          emotion: isFinal ? 'reussite' : 'accueil',
           guidance: {
             id: createId('tour'),
             kind: 'tour',
             title: step.title,
             message: step.message,
             targetSelector: step.targetSelector,
-            actionLabel:
-              p.stepIndex < GUIDED_TOUR_STEPS.length - 1 ? 'Étape suivante' : 'Terminer la visite',
-            dismissLabel: 'Quitter',
-            showArrow: true,
+            actionLabel: isFinal ? 'Explorer librement' : 'Suivant',
+            dismissLabel: 'Quitter la visite',
+            showArrow: Boolean(step.targetSelector),
             priority: 'high',
             createdAt: Date.now(),
             actionType: 'next-step',
             nextSection: step.section,
+            tourMeta: {
+              stepIndex: idx,
+              totalSteps: GUIDED_TOUR_STEPS.length,
+            },
           },
           metrics: {
             ...this.state.metrics,
-            eventLog: this.appendLog(type, 'Visite interactive démarrée'),
+            eventLog: this.appendLog(type, 'Visite guidée interactive démarrée'),
           },
         };
         this.emitState();
@@ -809,30 +817,51 @@ export class NeoContextEngine {
             ...this.state,
             tourActive: false,
             guidance: null,
-            emotion: 'reussite',
+            emotion: mode === 'silencieux' ? 'silence' : 'repos',
           };
           this.emitState();
           return event;
         }
+
+        const isFinal = Boolean(step.isFinal);
+        let nextMetrics = this.state.metrics;
+
+        if (isFinal) {
+          const completed = this.state.metrics.completedActivities.includes('lab-mission')
+            ? this.state.metrics.completedActivities
+            : [...this.state.metrics.completedActivities, 'lab-mission'];
+          const progressPercent = this.computeProgress(completed, this.state.metrics.visitedSections);
+          nextMetrics = {
+            ...this.state.metrics,
+            completedActivities: completed,
+            progressPercent,
+            eventLog: this.appendLog('task:completed', 'Activité terminée : Visite guidée interactive'),
+          };
+        }
+
         this.state = {
           ...this.state,
           tourActive: true,
           tourStepIndex: p.stepIndex,
-          emotion: 'assistance',
+          emotion: isFinal ? 'reussite' : 'assistance',
+          metrics: nextMetrics,
           guidance: {
             id: createId('tour'),
             kind: 'tour',
             title: step.title,
             message: step.message,
             targetSelector: step.targetSelector,
-            actionLabel:
-              p.stepIndex < GUIDED_TOUR_STEPS.length - 1 ? 'Étape suivante' : 'Terminer la visite',
-            dismissLabel: 'Quitter',
-            showArrow: true,
+            actionLabel: isFinal ? 'Explorer librement' : 'Suivant',
+            dismissLabel: 'Quitter la visite',
+            showArrow: Boolean(step.targetSelector),
             priority: 'high',
             createdAt: Date.now(),
             actionType: 'next-step',
             nextSection: step.section,
+            tourMeta: {
+              stepIndex: p.stepIndex,
+              totalSteps: GUIDED_TOUR_STEPS.length,
+            },
           },
         };
         this.emitState();
@@ -880,21 +909,45 @@ export class NeoContextEngine {
     }
 
     if (fieldId === 'password') {
-      if (attempt === 1) {
-        return {
-          message: 'Votre mot de passe est trop court pour être sécurisé (8 caractères minimum).',
-        };
+      if (errorType === 'password-length-and-special') {
+        return attempt >= 2
+          ? {
+              message:
+                'Deux critères manquent encore : allongez votre mot de passe à 8 caractères minimum et ajoutez un symbole spécial (@, #, !, $, % ou &).',
+              detail: 'Critères : 8 caractères minimum + 1 caractère spécial.',
+            }
+          : {
+              message:
+                'Votre mot de passe est incomplet : il doit contenir au moins 8 caractères et au moins un caractère spécial (par exemple @, #, !, $, % ou &).',
+            };
       }
-      if (attempt === 2) {
-        return {
-          message:
-            'Utilisez au moins 8 caractères en combinant des lettres et au moins un chiffre.',
-          detail: 'Exemple valide : NuitInfo2026',
-        };
+      if (errorType === 'password-too-short') {
+        return attempt >= 2
+          ? {
+              message:
+                'Le caractère spécial est bien présent, il ne reste qu’à allonger votre mot de passe pour atteindre au moins 8 caractères.',
+              detail: 'Longueur requise : 8 caractères minimum.',
+            }
+          : {
+              message:
+                'Votre mot de passe contient bien un caractère spécial, mais il doit comporter au moins 8 caractères.',
+            };
+      }
+      if (errorType === 'password-missing-special') {
+        return attempt >= 2
+          ? {
+              message:
+                'La longueur est suffisante, ajoutez simplement un symbole spécial comme @, #, !, $, % ou & pour valider le mot de passe.',
+              detail: 'Condition manquante : 1 caractère spécial.',
+            }
+          : {
+              message:
+                'La longueur de 8 caractères est respectée, mais il manque au moins un caractère spécial (par exemple @, #, !, $, % ou &).',
+            };
       }
       return {
         message:
-          'Astuce directe : saisissez au moins 8 caractères incluant 1 majuscule et 1 chiffre (ex. : NeoCesi26).',
+          'Le mot de passe doit contenir au moins 8 caractères et au moins un caractère spécial (@, #, !, $, % ou &).',
       };
     }
 
@@ -907,12 +960,23 @@ export class NeoContextEngine {
       };
     }
 
-    if (fieldId === 'code') {
+    if (fieldId === 'confirmPassword') {
+      if (errorType === 'empty-confirm') {
+        return {
+          message:
+            'Veuillez saisir une seconde fois votre mot de passe dans le champ « Confirmer le mot de passe ».',
+        };
+      }
+      if (attempt >= 2) {
+        return {
+          message:
+            'Les deux mots de passe diffèrent toujours. Cliquez sur l’icône œil des deux champs pour comparer les caractères saisis.',
+          detail: 'Vérifiez les majuscules, chiffres et éventuels espaces.',
+        };
+      }
       return {
         message:
-          attempt >= 2
-            ? 'Le code d’équipe CESI attendu est « CESI-2026 » (8 caractères avec tiret).'
-            : 'Vérifiez le format du code d’équipe (ex. : CESI-2026).',
+          'Les deux mots de passe ne sont pas identiques. Vérifiez votre saisie dans « Confirmer le mot de passe ».',
       };
     }
 

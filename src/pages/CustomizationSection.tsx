@@ -104,7 +104,10 @@ export function CustomizationSection() {
           </div>
 
           {/* Contrôles */}
-          <div className="lg:col-span-7 neo-card rounded-3xl p-6 sm:p-8 space-y-6">
+          <div
+            data-neo-target="custom-studio"
+            className="lg:col-span-7 neo-card rounded-3xl p-6 sm:p-8 space-y-6"
+          >
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
               <div>
                 <label htmlFor="custom-mascot-name" className="block text-sm font-semibold mb-2">

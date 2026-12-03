@@ -122,6 +122,7 @@ export function Navbar({ onOpenSettings }: NavbarProps) {
 
           <button
             type="button"
+            data-neo-target="nav-settings-btn"
             onClick={onOpenSettings}
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-500/20 hover:bg-slate-500/10 text-xs font-semibold transition-colors"
             aria-label="Ouvrir les paramètres du compagnon"
